@@ -225,13 +225,20 @@ xianyuPYjiaobiao/
 |------|------|
 | **v0.1.0** | 首次发布：`xianyu_task1_channel.py` / `xianyu_tasks_auto.py` / `xianyu_video_auto.py` 三个脚本 + `fixtures/` 离线自检快照 + README + 开发过程记录 |
 
-**后续改动请照这个流程走**：
+**后续改动请照这个流程走**（仓库里已备好一键脚本）：
+
+```sh
+bash release.sh v0.1.1 "修了什么 / 为什么 / 验证结果"
+```
+
+脚本会自动做：语法检查 → 离线自检（`--selfcheck`）→ 密钥扫描 → 提交 → 打 tag → 推送 → 建 Release 并附上三个脚本。
+也可以手工走：
 
 1. 改动代码 → 在真机或 `--selfcheck` 上验证
 2. 提交：`git commit`，提交信息写清「修了什么 / 为什么」
 3. 升版本、改 `VERSION` 说明（README 的版本表）
 4. 打 tag：`git tag vX.Y.Z && git push origin main --tags`
-5. 发 Release：`gh release create vX.Y.Z --title "闲鱼脚本 vX.Y.Z" --notes "<更新说明>" Xianyu_task1_channel.py Xianyu_tasks_auto.py Xianyu_video_auto.py`
+5. 发 Release：`gh release create vX.Y.Z --title "闲鱼脚本 vX.Y.Z" --notes "<更新说明>" xianyu_task1_channel.py xianyu_tasks_auto.py xianyu_video_auto.py`
 6. Release notes 里写**这次改了什么、为什么改、验证结果**
 
 改动性质与版本号对应：修 bug → patch（v0.1.1）；加规则 / 加参数 → minor（v0.2.0）；动状态机主结构 → major（v1.0.0）。
