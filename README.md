@@ -5,13 +5,13 @@
 | 脚本 | 干什么 | 体量 | 特点 |
 |------|--------|------|------|
 | [`xianyu_task1_channel.py`](xianyu_task1_channel.py) | 任务「**点击指定频道好物**」独立脚本 | ~1200 行 | 单任务、规则最干净，10 轮制（每轮点 10 个宝贝 → 领 1 次奖励） |
-| [`xianyu_tasks_auto.py`](xianyu_tasks_auto.py) | **闲鱼币三任务自动化 v3**：导航 + 识别 + 领取全链路 | ~1650 行 | 决策可追溯 + 结果自验证 + 跨机自学习（知识库） |
+| [`xianyu_task2_fuli.py`](xianyu_task2_fuli.py) | 任务「**去浏览福利好物**」独立脚本 | ~1300 行 | 与 task1 同架构；核心是「持续滑动直到倒计时归零」，支持任务连锁变身 |
 | [`xianyu_video_auto.py`](xianyu_video_auto.py) | **每日视频任务**全自动 | ~7000 行 | 零 token 消耗、状态机 R1~R12、非杀恢复链、可选 LLM 兜底 |
 
 三个脚本互不依赖，可以单独运行，也可以被同一个「任务调度器」分别拉起。
 
-> **三者的关系**：`tasks_auto` 是通用引擎（页型识别 / 决策日志 / 知识库都从这里长出来），`task1_channel` 是从中独立出来的**单任务精简版**（规则更干净、无知识库负担），`video_auto` 是**最重**的一个（广告与弹窗花样最多，状态机 R1~R12）。
-> 另有两个同源脚本 `xianyu_task2_fuli.py` / `xianyu_task2_phone.py`（福利好物浏览任务）不在本仓库范围内。
+> **三者的关系**：`task1_channel` 与 `task2_fuli` 是同一套骨架（`mcp_call` / `ocr_texts` / 导航 / 页型判定 / 领取）下的**两个单任务脚本**，只是一个「点」、一个「滑」；`video_auto` 是**最重**的一个（广告与弹窗花样最多，状态机 R1~R12）。
+> 三者都**只针对闲鱼平台**。
 
 **开发史**：三个脚本的完整演进过程、每一版修的坑，见 [`开发过程.md`](开发过程.md)。
 
@@ -42,14 +42,14 @@
 # 任务一：点击指定频道好物
 python3 xianyu_task1_channel.py --host 192.168.2.19 --port 8090
 
-# 只看任务列表、不点任何东西（安全巡检）
-python3 xianyu_task1_channel.py --host 192.168.2.19 --inspect
-
-# 三任务自动化（带决策日志 + 知识库）
-python3 xianyu_tasks_auto.py --host 192.168.2.19 --journal logs/decisions.jsonl
+# 任务二：去浏览福利好物
+python3 xianyu_task2_fuli.py --host 192.168.2.19 --port 8090
 
 # 视频任务（默认做到没有可做的任务为止）
 python3 xianyu_video_auto.py --host 192.168.2.19 --rounds 0
+
+# 只看任务列表、不点任何东西（安全巡检，三个脚本都支持）
+python3 xianyu_task1_channel.py --host 192.168.2.19 --inspect
 ```
 
 ### 方式 B：用「PY脚本助手」悬浮球跑（手机上）
@@ -86,33 +86,42 @@ python3 xianyu_video_auto.py --host 192.168.2.19 --rounds 0
 | `--shots DIR` | 逐帧截图留档，与决策序号一一对应 |
 | `--log` / `--events` | 日志文本 / 决策流 JSONL（桌面控制台实时 tail 用；桌面控制台会固定传 `--log`，缺它会 argparse 报 `unrecognized arguments`） |
 
-### 3.2 `xianyu_tasks_auto.py` — 三任务自动化 v3
+### 3.2 `xianyu_task2_fuli.py` — 去浏览福利好物
 
-v2 的病根（用户原话：「决策有很多时候弄不好」）：
+**任务机制**（2026-10-22 真机实测确认，15 Pro + 13 mini）：
 
-1. 页型判定靠「某个字出现就算」→ 假阳性（棋盘页含「赚闲鱼币」被判成「我的」页，状态机原地空转）
-2. 行动靠「做了就算成功」→ 不看是否走到了期望的页
-3. 失败后只有一条兜底链，没有「为什么失败」的记录 → 每次换机换版本都要重新试错
+1. 闲鱼币游戏棋盘任务页 → 标题「去浏览福利好物」→ 点「去完成」进福利好物商品流
+2. 顶部横幅「浏览 15 秒获得 80 闲鱼币奖励」
+3. 右下角「滑动浏览 15s」是**静态标签**（一直显示 15s），真正的倒计时是旁边的「**N 秒钟**」（15→…→1→「我浏览过」）
+4. 倒计时归零 = 本轮完成 → 回任务列表，任务行按钮由「去完成」变「**领取奖励**」→ 点列表顶部（已上移）的「领取奖励」即完成（实测 +88 = 浏览 80 + 步数）
+5. 这是**浏览**类任务：只需要持续滑动，**不需要点商品**
 
-**v3 三条硬规则**：
+**三条必须同时满足的完成判定**（2026-10-27 按用户要求收紧）：
 
-- **R1 每一步都留决策凭证**：`Journal.consider()` 记录 `[页型 + 证据 token + 候选动作及理由/预期页型 + 被选中的动作 + 执行后实际页型 + 判定(ok/nochange/wrong_page/trap) + 耗时]`，控制台人类可读版 + `logs/decisions_*.jsonl` 机器版，跑完自动生成复盘 md
-- **R2 动作必须被验证（execute → observe → judge）**：任何 tap/back/scroll 都返回 `Observed(after_page, changed, latency)`；预期页型 = 实际页型 → ok；页面没动 → nochange；走到别的页 → wrong_page（记入知识库当反例）
-- **R3 知识库自学习（换机器直接受益）**：`kb.edges[(from_page, action)] -> {to_page: 成功次数}`，下一轮同页型同动作按历史成功率排序候选；`kb.anchors[(w,h)]` 记录「图标类按钮」探测成功的比例坐标
+| 条件 | 内容 |
+|------|------|
+| ① 时长下限 | 已浏览够 `BROWSE_MIN_SECONDS = 20s`（闲鱼把「去浏览全新好物」等页抬到 20s；OCR 读到更大值就用更大值） |
+| ② 完成信号 | 出现「我浏览过 / 浏览完成 / 任务完成」，或倒计时读数消失 |
+| ③ 真实浏览证据 | 倒计时**至少递降 3 次**；走「读数消失」这条还要求末次读数已降到 `CD_DONE_MAX` 以内（否则当 OCR 漏读，继续滑，不返回） |
 
-脚本内固化了 **D40~D58** 共 19 条实测规则（例如 D40 棋盘页也含「赚闲鱼币」→ 判「我的页」必须用「鱼力值/我的收藏/我发布的」这类强特征；D50 列表里 5~7 个同名「去完成」，必须用 `scan_rows()` 配出来的行坐标点，否则会误点到闪购行跳淘宝；D58 交互必须走 AX 元素而不是坐标，换机型不用改代码）。
+**两条最容易踩的坑**：
+
+- **预算用尽 ≠ 失败**：时间预算（`时长 × 3 + 3s`）用完仍未归零时，**原地续滑**（最多 `BROWSE_RETRY_IN_PLACE = 3` 次），**绝不点左上角返回** —— 早退会导致回列表后没有「领取奖励」，这一轮白做。
+- **任务会「连锁变身」**：完成「去浏览福利好物」后，同一行会自动变成「浏览推荐的国补商品」等下一个浏览任务，不是做完就消失。所以标题关键词列了多个变体（`去浏览福利好物` / `浏览推荐的国补商品` / `逛逛商城领超值优惠券` / `浏览全新好物` …），机制都是「滑动浏览 N 秒」。`--max-rounds` 控制做几轮。
+
+**两个识别层面的坑**：
+
+- 「去浏览全新好物」常被 OCR 读成乱码（如「用闲鱼相机发宝贝」），**只有 AX 元素树能读准** → 所以交互必须 AX 优先。
+- 国补 / 福利类浏览任务点「去完成」会**跳转到淘宝 App**，页面实际在淘宝里，闲鱼那套返回手势完全无效（15 Pro 实测证实）。
 
 | 参数 | 说明 |
 |------|------|
-| `--host` / `--port` | iOS-MCP 地址 |
-| `--journal` | 决策日志 jsonl 路径 |
-| `--kb` | 知识库文件路径（默认 `xianyu_kb.json`，跨机复用就在这里） |
-| `--inspect` | 只枚举任务列表 |
-| `--dry-nav` | 只做导航不执行任务 |
-| `--no-learn` | 不读写知识库（临时排障时用，避免污染统计） |
-| `--shots DIR` | 每步截图留档，文件名 = 决策序号 |
-| `--max-nav` | 导航最大步数，默认 16 |
-| `--selfcheck` | **离线自检**：用 `fixtures/` 里的真机 OCR 快照验证识别/配对/解析，完全不碰设备 |
+| `--host` / `--port` | iOS-MCP 地址，默认 `192.168.2.74:8090` |
+| `--inspect` | 只找任务行，不点（巡检用） |
+| `--dry-run` | 空跑：不碰手机 |
+| `--max-rounds` | 最多做几轮（浏览类任务是连锁的，一轮一个任务） |
+| `--shots DIR` | 逐帧截图留档，与决策序号一一对应 |
+| `--log` / `--events` | 日志文本 / 决策流 JSONL（桌面控制台实时 tail 用；桌面控制台会固定传 `--log`，缺它会 argparse 报 `unrecognized arguments`） |
 
 ### 3.3 `xianyu_video_auto.py` — 每日视频任务
 
@@ -167,9 +176,9 @@ v2 的病根（用户原话：「决策有很多时候弄不好」）：
 1. **交互必须走「元素」，不写死坐标**
    AX（`get_ui_elements`）给出可点元素的语义标签 + 当前 tap 点，换机型 / 换分辨率都不用改代码；OCR 只用来补图标文字和进度横幅；老设备 AX 返回空时自动退化成纯 OCR，逻辑不变。滑动手势是例外，允许按截图尺寸比例计算。
 2. **每一步都要 execute → observe → judge**
-   点了不等于成功。必须复核「实际页型 == 预期页型」，页面没动 = nochange，走到别的页 = wrong_page（当反例记进知识库）。
+   点了不等于成功。必须复核「实际页型 == 预期页型」，页面没动 = nochange，走到别的页 = wrong_page（记下来当反例）。
 3. **绝不做「做了就算成功」的假设**
-   典型反例：点一下宝贝就认为计数 +1 —— 实际有些点击不触发；完成一个浏览任务可能顺手完成列表里其它同质任务（必须 `claim_all()` 扫一遍所有可领）。
+   典型反例：点一下宝贝就认为计数 +1 —— 实际有些点击不触发；完成一个浏览任务可能顺手完成列表里其它同质任务（所以回列表必须把可领的行都扫一遍）。
 
 另外两条来自用户现场纠正：
 
@@ -184,17 +193,18 @@ v2 的病根（用户原话：「决策有很多时候弄不好」）：
 
 ---
 
-## 五、离线自检
+## 五、巡检与验证
 
-不碰设备就能验证识别逻辑是否还正常（改了识别规则后必跑）：
+三个脚本都支持 `--inspect`：**只读探测**任务列表，列出今日任务行坐标，不点任何东西 —— 改完规则先跑一遍确认「认得出任务」，再让它真跑：
 
 ```sh
-python3 xianyu_tasks_auto.py --selfcheck
+python3 xianyu_task1_channel.py --host <手机IP> --inspect
+python3 xianyu_task2_fuli.py    --host <手机IP> --inspect
 ```
 
-它用 `fixtures/` 里 11 份真机 OCR 快照（首页 / 我的页 / 棋盘页 / 任务弹层 / 领取弹层 / 兑换商城 / 浏览 feed / 点击 feed …）跑页型识别、任务行配对、余额与进度解析，输出逐项 CHECK 结果。
+需要留证时加 `--shots <目录>`，脚本会逐帧截图，文件名与决策序号一一对应，出问题能倒着看是哪一步走歪的。
 
-新增快照的方式：在真机上跑 `--inspect` 采集，然后把对应 JSON 存进 `fixtures/`。
+> 早期版本曾做过「离线快照回归」（把真机 OCR 快照存进 `fixtures/`，用 `--selfcheck` 离线跑识别断言）。它依附于已归档的通用引擎 `xianyu_tasks_auto.py`，随该脚本一并从本仓库移除。
 
 ---
 
@@ -202,10 +212,10 @@ python3 xianyu_tasks_auto.py --selfcheck
 
 ```
 xianyuPYjiaobiao/
-├── xianyu_task1_channel.py     # 任务一：点击指定频道好物
-├── xianyu_tasks_auto.py        # 三任务自动化 v3（决策日志 + 知识库）
+├── xianyu_task1_channel.py     # 任务一：点击指定频道好物（点商品）
+├── xianyu_task2_fuli.py        # 任务二：去浏览福利好物（滑倒计时）
 ├── xianyu_video_auto.py        # 每日视频任务（零 token 状态机 R1~R12）
-├── fixtures/                   # 真机 OCR 快照（--selfcheck 用，11 份）
+├── release.sh                  # 一键发版（语法检查 + 密钥扫描 + tag + Release）
 ├── llm_config.example.json     # LLM 兜底配置模板（真实密钥不进仓库）
 ├── docs/
 │   ├── 闲鱼币每日任务规则.md       # 任务规则与判定标准
@@ -224,6 +234,8 @@ xianyuPYjiaobiao/
 | 版本 | 内容 |
 |------|------|
 | **v0.1.0** | 首次发布：`xianyu_task1_channel.py` / `xianyu_tasks_auto.py` / `xianyu_video_auto.py` 三个脚本 + `fixtures/` 离线自检快照 + README + 开发过程记录 |
+| **v0.1.1** | 增加一键发布脚本 `release.sh` |
+| **v0.2.0** | **换脚本**：`xianyu_tasks_auto.py`（通用引擎）下线，替换为 `xianyu_task2_fuli.py`（去浏览福利好物）；仓库现在收录三个**单任务**脚本：task1 / task2 / video。随之移除仅供旧引擎使用的 `fixtures/` |
 
 **后续改动请照这个流程走**（仓库里已备好一键脚本）：
 
@@ -231,14 +243,14 @@ xianyuPYjiaobiao/
 bash release.sh v0.1.1 "修了什么 / 为什么 / 验证结果"
 ```
 
-脚本会自动做：语法检查 → 离线自检（`--selfcheck`）→ 密钥扫描 → 提交 → 打 tag → 推送 → 建 Release 并附上三个脚本。
+脚本会自动做：语法检查 → 密钥扫描 → 提交 → 打 tag → 推送 → 建 Release 并附上三个脚本。
 也可以手工走：
 
-1. 改动代码 → 在真机或 `--selfcheck` 上验证
+1. 改动代码 → 在真机上验证（先用 `--inspect` 巡检，再真跑）
 2. 提交：`git commit`，提交信息写清「修了什么 / 为什么」
 3. 升版本、改 `VERSION` 说明（README 的版本表）
 4. 打 tag：`git tag vX.Y.Z && git push origin main --tags`
-5. 发 Release：`gh release create vX.Y.Z --title "闲鱼脚本 vX.Y.Z" --notes "<更新说明>" xianyu_task1_channel.py xianyu_tasks_auto.py xianyu_video_auto.py`
+5. 发 Release：`gh release create vX.Y.Z --title "闲鱼脚本 vX.Y.Z" --notes "<更新说明>" xianyu_task1_channel.py xianyu_task2_fuli.py xianyu_video_auto.py`
 6. Release notes 里写**这次改了什么、为什么改、验证结果**
 
 改动性质与版本号对应：修 bug → patch（v0.1.1）；加规则 / 加参数 → minor（v0.2.0）；动状态机主结构 → major（v1.0.0）。
