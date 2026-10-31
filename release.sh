@@ -24,7 +24,8 @@ rm -rf __pycache__
 echo "   ok"
 
 echo "== 2/5 密钥扫描 =="
-if git ls-files -z | xargs -0 grep -ln "sk-[A-Za-z0-9]\{20,\}\|github_pat_" 2>/dev/null; then
+# 排除 release.sh 自身（里面就写着这两条正则，会自我误报）
+if git ls-files -z | grep -zv '^release\.sh$' | xargs -0 grep -ln "sk-[A-Za-z0-9]\{20,\}\|github_pat_" 2>/dev/null; then
   echo "   发现疑似真实密钥，终止发布"; exit 1
 fi
 echo "   ok"
