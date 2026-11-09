@@ -236,6 +236,7 @@ xianyuPYjiaobiao/
 | **v0.1.0** | 首次发布：`xianyu_task1_channel.py` / `xianyu_tasks_auto.py` / `xianyu_video_auto.py` 三个脚本 + `fixtures/` 离线自检快照 + README + 开发过程记录 |
 | **v0.1.1** | 增加一键发布脚本 `release.sh` |
 | **v0.2.0** | **换脚本**：`xianyu_tasks_auto.py`（通用引擎）下线，替换为 `xianyu_task2_fuli.py`（去浏览福利好物）；仓库现在收录三个**单任务**脚本：task1 / task2 / video。随之移除仅供旧引擎使用的 `fixtures/` |
+| **v0.3.0** | **修 video_auto「控制台跑起来不显示日志」**：日志从追加模式改为「每次启动覆盖 + 400KB 自动轮转」（旧日志涨过 MCP read_file 512KB 上限后控制台只能读到开头旧内容）；`--events`/`--cmd-path`/`--state-path` 默认路径智能化（手机上自动对齐 HUD 的 `/var/mobile/xianyu/`，桌面保持 `/tmp`），决策面板与人工接管指令在手机上真正接通。已按 HUD 同款方式在 15 Pro 真机复跑验证：全程日志实时可见、1 轮完成、退出码 0 |
 
 **后续改动请照这个流程走**（仓库里已备好一键脚本）：
 

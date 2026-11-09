@@ -275,6 +275,7 @@ import argparse
 import base64
 import json
 import logging
+import logging.handlers
 import os
 import re
 import struct
@@ -770,13 +771,22 @@ _EXITING = False           # 2026-10(任务未完成就想退出)：exit_ad_page
 # 二、日志
 # ============================================================
 def setup_logging(log_path):
-    """同时输出到文件与 stdout，每条含时间戳。"""
+    """同时输出到文件与 stdout，每条含时间戳。
+
+    2026-11(控制台不显示日志)：文件必须「每次启动覆盖 + 运行中限大小轮转」——
+    HUD 控制台经 MCP read_file 读日志，单次最多 512KB；旧版 FileHandler 追加
+    模式让日志涨到 700KB+ 后控制台只能读到文件开头的旧内容，运行中新日志
+    永远不可见(表现为『跑的时候控制台没日志』)。mode='w' 启动清空(控制台
+    检测到文件变短会自动归零偏移)，maxBytes=400KB 中途轮转，全文恒在读限内。
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
         handlers=[
-            logging.FileHandler(log_path, encoding="utf-8"),
+            logging.handlers.RotatingFileHandler(
+                log_path, mode="w", maxBytes=400 * 1024,
+                backupCount=1, encoding="utf-8"),
             logging.StreamHandler(),
         ],
     )
@@ -785,7 +795,8 @@ def setup_logging(log_path):
 # ============================================================
 # 决策透明事件流（2026-10 任务1）：log_decision 同步向事件文件 append 一行
 # JSON(utf-8)，桌面控制台(ios-mcp-desktop) tail 该文件实时展示每步决策。
-# 默认 /tmp/xianyu_events.jsonl(--events 可改/传空串关闭)；写入全程
+# 默认自动(/var/mobile/xianyu/events.jsonl 或 /tmp/xianyu_events.jsonl，
+# --events 可改/传空串关闭)；写入全程
 # try/except，失败静默(仅第一次打日志)，绝不影响主流程。
 # ============================================================
 _EVENTS_PATH = None          # 事件文件路径(main() 按 --events 设置)；None=不写
@@ -6723,21 +6734,40 @@ def main():
                         help="视频任务轮数，0=做到没有为止(默认 0)")
     parser.add_argument("--dry-run", action="store_true", help="只识别不点击")
     parser.add_argument("--log", default="/tmp/xianyu_auto.log", help="日志文件路径")
-    parser.add_argument("--events", default="/tmp/xianyu_events.jsonl",
-                        help="决策事件流 JSONL 文件(桌面控制台实时 tail 用)；"
-                             "传空串关闭(默认 /tmp/xianyu_events.jsonl)")
-    parser.add_argument("--cmd-path", default="/tmp/xianyu_cmd.json",
-                        help="人工接管指令文件(桌面控制台写入，脚本读到即执行并删除)；"
-                             "传空串关闭(默认 /tmp/xianyu_cmd.json)")
-    parser.add_argument("--state-path", default="/tmp/xianyu_state.json",
-                        help="脚本状态文件(每拍覆写，桌面控制台轮询展示)；"
-                             "传空串关闭(默认 /tmp/xianyu_state.json)")
+    parser.add_argument("--events", default=None,
+                        help="决策事件流 JSONL 文件(控制台实时 tail 用)；"
+                             "默认自动：/var/mobile/xianyu 存在(手机/HUD)用 "
+                             "/var/mobile/xianyu/events.jsonl，否则 /tmp/xianyu_events.jsonl；"
+                             "传空串关闭")
+    parser.add_argument("--cmd-path", default=None,
+                        help="人工接管指令文件(HUD/控制台写入，脚本读到即执行并删除)；"
+                             "默认自动选 /var/mobile/xianyu/cmd.json(存在该目录时)否则 "
+                             "/tmp/xianyu_cmd.json；传空串关闭")
+    parser.add_argument("--state-path", default=None,
+                        help="脚本状态文件(每拍覆写，控制台轮询展示)；"
+                             "默认自动选 /var/mobile/xianyu/state.json(存在该目录时)否则 "
+                             "/tmp/xianyu_state.json；传空串关闭")
     parser.add_argument("--llm-fallback", action="store_true",
                         help="开启云端多模态 LLM 兜底决策层(默认关；配置读环境变量 "
                              "XIANYU_LLM_CONFIG 或脚本同目录 llm_config.json)")
     args = parser.parse_args()
 
     setup_logging(args.log)
+    # 2026-11(HUD 控制台联调)：events/cmd/state 三个人机协作文件默认路径
+    # 智能化——/var/mobile/xianyu 是 PY脚本助手(HUD) 的固定目录(events.jsonl/
+    # cmd.json 都在这里读写)，存在即在手机上跑，必须与其对齐；桌面跑保持 /tmp。
+    # 传空串仍然=显式关闭。HUD 传来的 --log 已由任务配置指定，无需动。
+    _XY_DIR = "/var/mobile/xianyu"
+    _xy_mode = os.path.isdir(_XY_DIR)
+    if args.events is None:
+        args.events = os.path.join(_XY_DIR, "events.jsonl") if _xy_mode \
+            else "/tmp/xianyu_events.jsonl"
+    if args.cmd_path is None:
+        args.cmd_path = os.path.join(_XY_DIR, "cmd.json") if _xy_mode \
+            else "/tmp/xianyu_cmd.json"
+    if args.state_path is None:
+        args.state_path = os.path.join(_XY_DIR, "state.json") if _xy_mode \
+            else "/tmp/xianyu_state.json"
     _EVENTS_PATH = args.events or None   # 任务1：--events "" 关闭事件流
     _CMD_PATH = args.cmd_path or None     # 任务2：--cmd-path "" 关闭指令通道
     _STATE_PATH = args.state_path or None  # 任务2：--state-path "" 关闭状态文件
