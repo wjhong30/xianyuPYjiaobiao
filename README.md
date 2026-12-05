@@ -1,17 +1,17 @@
-# 闲鱼自动化 Python 脚本集（xianyuPYjiaobiao）
+# 闲鱼/淘宝自动化 Python 脚本集（xianyuPYjiaobiao）
 
-三个**只针对闲鱼平台**的 Python 自动化脚本。它们不依赖任何第三方库（纯标准库），通过 [iOS-MCP](https://github.com/witchan/ios-mcp) 远程操控越狱 iPhone 上的闲鱼 App（`com.taobao.fleamarket`），自动完成「闲鱼币」相关的每日任务。
+四个纯标准库 Python 自动化脚本：三个针对**闲鱼**（`com.taobao.fleamarket`）的「闲鱼币」每日任务，一个针对**淘宝**（`com.taobao.taobao4iphone`）的「领淘金币」每日任务。均不依赖任何第三方库，通过 [iOS-MCP](https://github.com/witchan/ios-mcp) 远程操控越狱 iPhone 上的目标 App。
 
 | 脚本 | 干什么 | 体量 | 特点 |
 |------|--------|------|------|
 | [`xianyu_task1_channel.py`](xianyu_task1_channel.py) | 任务「**点击指定频道好物**」独立脚本 | ~1200 行 | 单任务、规则最干净，10 轮制（每轮点 10 个宝贝 → 领 1 次奖励） |
 | [`xianyu_task2_fuli.py`](xianyu_task2_fuli.py) | 任务「**去浏览福利好物**」独立脚本 | ~1300 行 | 与 task1 同架构；核心是「持续滑动直到倒计时归零」，支持任务连锁变身 |
 | [`xianyu_video_auto.py`](xianyu_video_auto.py) | **每日视频任务**全自动 | ~7000 行 | 零 token 消耗、状态机 R1~R12、非杀恢复链、可选 LLM 兜底 |
+| [`taobao_coin_auto.py`](taobao_coin_auto.py) | **淘宝「领淘金币」每日任务**全自动 | ~1200 行 | 签到 + 快速赚 + 专享列表任务池循环；H5 面板纯 OCR 定位、风控滑块一次即交人工；桌面/手机双模 |
 
-三个脚本互不依赖，可以单独运行，也可以被同一个「任务调度器」分别拉起。
+四个脚本互不依赖，可以单独运行，也可以被同一个「任务调度器」分别拉起。
 
-> **三者的关系**：`task1_channel` 与 `task2_fuli` 是同一套骨架（`mcp_call` / `ocr_texts` / 导航 / 页型判定 / 领取）下的**两个单任务脚本**，只是一个「点」、一个「滑」；`video_auto` 是**最重**的一个（广告与弹窗花样最多，状态机 R1~R12）。
-> 三者都**只针对闲鱼平台**。
+> **相互关系**：`task1_channel` 与 `task2_fuli` 是同一套骨架（`mcp_call` / `ocr_texts` / 导航 / 页型判定 / 领取）下的**两个单任务脚本**，只是一个「点」、一个「滑」；`video_auto` 是**最重**的一个（广告与弹窗花样最多，状态机 R1~R12）；`taobao_coin_auto` 是唯一的**淘宝**脚本，交互原语与闲鱼脚本同源，但页面判定与任务状态机完全独立。
 
 **开发史**：三个脚本的完整演进过程、每一版修的坑，见 [`开发过程.md`](开发过程.md)。
 
@@ -48,16 +48,20 @@ python3 xianyu_task2_fuli.py --host 192.168.2.19 --port 8090
 # 视频任务（默认做到没有可做的任务为止）
 python3 xianyu_video_auto.py --host 192.168.2.19 --rounds 0
 
-# 只看任务列表、不点任何东西（安全巡检，三个脚本都支持）
+# 淘宝领淘金币每日任务（桌面默认打 192.168.2.74；换设备用 --host/--port）
+python3 taobao_coin_auto.py --host 192.168.2.74 --max-tasks 14
+
+# 只看任务列表、不点任何东西（安全巡检，三个闲鱼脚本都支持）
 python3 xianyu_task1_channel.py --host 192.168.2.19 --inspect
 ```
 
 ### 方式 B：用「PY脚本助手」悬浮球跑（手机上）
 
-本仓库的三个脚本设计时就是给 **PY脚本助手**（XianyuHUD）当任务的：把 `.py` 传到手机 `/var/mobile/xianyu/`，App 会自动列出来，一键「跑 / 暂停 / 继续 / 停止」，日志实时滚动。
+本仓库的四个脚本设计时就是给 **PY脚本助手**（XianyuHUD）当任务的：把 `.py` 传到手机 `/var/mobile/xianyu/`，App 会自动列出来，一键「跑 / 暂停 / 继续 / 停止」，日志实时滚动。
 
 - App 源码与 deb：https://github.com/wjhong30/py-jiaobenzhushou （安装包 `XianyuHUD.deb`，Release v2.1.0）
-- 脚本用 `python3 <脚本名> --host 127.0.0.1 --port 8090` 启动即可（手机本机回环）；App 侧的启停用的是系统信号 `SIGSTOP`/`SIGCONT`/`SIGKILL`，对这三个脚本同样生效
+- 脚本用 `python3 <脚本名> --host 127.0.0.1 --port 8090` 启动即可（手机本机回环）；App 侧的启停用的是系统信号 `SIGSTOP`/`SIGCONT`/`SIGKILL`，对这四个脚本同样生效
+- `taobao_coin_auto.py` 检测到 `/var/mobile/xianyu` 存在即自动进入**手机模式**：`--host` 默认 `127.0.0.1`，日志覆盖式写 `/var/mobile/xianyu/taobao_auto.log` 并 400KB 轮转（控制台 read_file 512KB 上限内实时可见），截图落 `taobao_shots_<时间戳>/`；答题 LLM 兜底读脚本同目录 `llm_config.json`
 
 ---
 
@@ -167,6 +171,28 @@ python3 xianyu_task1_channel.py --host 192.168.2.19 --inspect
 | v15 | `RECOVER-KILL-XY` 阈值定为 5（恢复循环 5 次仍脱困才允许破例杀闲鱼冷启动） |
 | v16 | 完整链路验证通过，退出码 0 |
 
+### 3.4 `taobao_coin_auto.py` — 淘宝「领淘金币」每日任务
+
+启动淘宝 → 首页「领淘金币」→ 金币页签到 → 「赚更多金币」开任务面板 → 快速赚四连 → 展开「更多金币等你赚」专享列表 → 逐条做浏览/到访/搜索/答题/点击类任务 → 任务池循环刷新直到无可做或达 `--max-tasks` 上限。
+
+- **页面全是 H5**：金币页/任务面板的 AX 坐标与屏幕错位，点击一律用 **OCR 运行时 tap 点**；AX 仅用于原生首页「领淘金币」和弹窗「关闭」。滑动手势按屏幕比例
+- **任务分类白名单**：已知可做标题表（看视频逛心仪好物、好物沉浸看、搜一搜你心仪的宝贝、逛好店、发现精选好物、点击商品领优惠红包、逛逛金币加抵好货、趣味课堂答题…）+ 通用关键词分类；**游戏类跳过、诱导控件永不点**（开通/支付/提现/施肥/兑换/分享/连抽黑名单）
+- **搜一搜轮换标题归一**：任务池把「搜一搜你心仪的宝贝」展示成「看看＃关键词（N/M）」变体，脚本先归一再分类/限流，防止识别漂移漏做
+- **风控滑块**：按人类方式拖一次（200ms 按住 + 1.2s 拖动）；未通过即 `CAPTCHA-MANUAL` 整轮终止（**退出码 3**，滑块留在屏上交人工滑一次后重跑），绝不反复撞验证
+- **绝不杀淘宝进程**：跳支付宝类外部任务等 8~10 秒让到访登记，然后只杀外部 App + `launch_app` 淘宝切回
+- **答题 LLM 兜底**：内置题库 → 脚本同目录 `llm_config.json`（OpenAI 兼容，密钥不进仓库）→ 都失败则跳过
+
+| 参数 | 说明 |
+|------|------|
+| `--host` / `--port` | iOS-MCP 地址；桌面默认 `192.168.2.74:8090`，手机模式（存在 `/var/mobile/xianyu`）默认 `127.0.0.1:8090`；`--url` 可整体覆盖，环境变量 `TB_MCP_URL` 兼容 |
+| `--max-tasks` | 专享列表任务上限（默认 12；任务池做完补一条，需上限防跑飞） |
+| `--per-title` | 同标题多轮任务（如 0/3、6/10）单轮最多做几次（默认 3；做满计数用大值） |
+| `--focus 子串` | 本轮只做标题含该子串的任务（补计数/避开验证码热点任务用） |
+| `--no-llm` | 关闭答题 LLM 兜底 |
+| `--log` | 日志路径；手机默认 `/var/mobile/xianyu/taobao_auto.log`（覆盖式 + 400KB 轮转） |
+
+**退出码**：`0` 正常收工；`2` 导航失败（进不去金币页）；`3` 风控滑块需人工。
+
 ---
 
 ## 四、三条通用工程铁律
@@ -215,6 +241,7 @@ xianyuPYjiaobiao/
 ├── xianyu_task1_channel.py     # 任务一：点击指定频道好物（点商品）
 ├── xianyu_task2_fuli.py        # 任务二：去浏览福利好物（滑倒计时）
 ├── xianyu_video_auto.py        # 每日视频任务（零 token 状态机 R1~R12）
+├── taobao_coin_auto.py         # 淘宝领淘金币每日任务（桌面/手机双模）
 ├── release.sh                  # 一键发版（语法检查 + 密钥扫描 + tag + Release）
 ├── llm_config.example.json     # LLM 兜底配置模板（真实密钥不进仓库）
 ├── docs/
@@ -237,6 +264,7 @@ xianyuPYjiaobiao/
 | **v0.1.1** | 增加一键发布脚本 `release.sh` |
 | **v0.2.0** | **换脚本**：`xianyu_tasks_auto.py`（通用引擎）下线，替换为 `xianyu_task2_fuli.py`（去浏览福利好物）；仓库现在收录三个**单任务**脚本：task1 / task2 / video。随之移除仅供旧引擎使用的 `fixtures/` |
 | **v0.3.0** | **修 video_auto「控制台跑起来不显示日志」**：日志从追加模式改为「每次启动覆盖 + 400KB 自动轮转」（旧日志涨过 MCP read_file 512KB 上限后控制台只能读到开头旧内容）；`--events`/`--cmd-path`/`--state-path` 默认路径智能化（手机上自动对齐 HUD 的 `/var/mobile/xianyu/`，桌面保持 `/tmp`），决策面板与人工接管指令在手机上真正接通。已按 HUD 同款方式在 15 Pro 真机复跑验证：全程日志实时可见、1 轮完成、退出码 0 |
+| **v0.4.0** | **新增 `taobao_coin_auto.py`**：淘宝「领淘金币」每日任务全自动（签到 + 快速赚 + 专享列表任务池循环 + 搜一搜轮换标题归一 + 风控滑块一次即交人工）。桌面/手机双模：检测到 `/var/mobile/xianyu` 即手机模式，`--host` 默认 127.0.0.1、日志覆盖式 + 400KB 轮转、截图同目录，可直接被 PY脚本助手拉起 |
 
 **后续改动请照这个流程走**（仓库里已备好一键脚本）：
 

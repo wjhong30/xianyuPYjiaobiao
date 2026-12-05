@@ -1,5 +1,5 @@
 #!/bin/bash
-# 一键发布新版本：校验 → 提交 → 打 tag → 推送 → 建 GitHub Release（附三个脚本）
+# 一键发布新版本：校验 → 提交 → 打 tag → 推送 → 建 GitHub Release（附四个脚本）
 #
 # 用法：
 #   bash release.sh v0.2.0 "本次更新说明（可多行）"
@@ -19,7 +19,7 @@ case "$V" in
 esac
 
 echo "== 1/5 语法检查 =="
-python3 -m py_compile xianyu_task1_channel.py xianyu_task2_fuli.py xianyu_video_auto.py
+python3 -m py_compile xianyu_task1_channel.py xianyu_task2_fuli.py xianyu_video_auto.py taobao_coin_auto.py
 rm -rf __pycache__
 echo "   ok"
 
@@ -52,8 +52,8 @@ if [ -z "$NOTES" ]; then
   NOTES="$(git log -1 --pretty=%b)"
 fi
 gh release create "$V" \
-  xianyu_task1_channel.py xianyu_task2_fuli.py xianyu_video_auto.py \
-  --title "闲鱼自动化脚本 $V" \
+  xianyu_task1_channel.py xianyu_task2_fuli.py xianyu_video_auto.py taobao_coin_auto.py \
+  --title "闲鱼/淘宝自动化脚本 $V" \
   --notes "$NOTES"
 
 echo "=== $V 发布完成 ==="
