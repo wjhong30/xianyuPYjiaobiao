@@ -604,7 +604,7 @@ def collect_rows(items):
                             and abs(d["y"] - it["y"]) < 25 for d in items):
             rows.append({"btn": {"text": "去完成", "x": 342, "y": it["y"] + 11,
                                  "synthetic": True},
-                         "title": t, "sub": t})
+                         "title": norm_title(t), "sub": norm_title(t)})
     for r in rows:
         r["kind"] = classify(r["title"] + " " + r["sub"])
         m = re.search(r"浏览(\d+)秒", r["sub"]) or re.search(r"玩(\d+)秒", r["sub"])
